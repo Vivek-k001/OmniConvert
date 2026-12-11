@@ -4,7 +4,7 @@
   <p><strong>Private, Zero-Server Client-Side Web Media & File Converter</strong></p>
 
   <p>
-    <a href="https://vivek-k001.github.io/omniconvert/"><strong>🌐 Live Application</strong></a> •
+    <a href="https://vivek-k001.github.io/OmniConvert/"><strong>🌐 Live Application</strong></a> •
     <a href="https://github.com/Vivek-k001/OmniConvert/issues">Report Bug</a> •
     <a href="https://github.com/Vivek-k001/OmniConvert/pulls">Submit Feature</a>
   </p>
