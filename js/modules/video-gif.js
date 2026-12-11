@@ -1,6 +1,6 @@
 /**
  * OmniConvert Module: Video to Real Animated GIF Maker
- * Uses standard gif.js engine with local worker to assemble real multi-frame animated GIFs
+ * Multi-frame extraction + gif.js in-memory worker encoding
  */
 
 class VideoToGifMaker {
@@ -16,8 +16,14 @@ class VideoToGifMaker {
     this.videoEl = document.getElementById('gif-video-preview');
     this.fpsInput = document.getElementById('gif-fps');
     this.widthInput = document.getElementById('gif-width');
+    this.durationInput = document.getElementById('gif-duration');
     this.btnConvert = document.getElementById('btn-convert-gif');
+    this.btnSpinner = document.getElementById('btn-gif-spinner');
+    this.btnText = document.getElementById('btn-gif-text');
+    this.progressWrapper = document.getElementById('gif-progress-wrapper');
     this.statusEl = document.getElementById('gif-status');
+    this.percentEl = document.getElementById('gif-percent');
+    this.progressBar = document.getElementById('gif-progress-bar');
   }
 
   initEventListeners() {
@@ -59,26 +65,35 @@ class VideoToGifMaker {
       this.videoEl.src = url;
       this.videoEl.classList.remove('hidden');
       if (this.btnConvert) this.btnConvert.disabled = false;
-      if (this.statusEl) this.statusEl.textContent = `Loaded ${file.name} (${(file.size / (1024*1024)).toFixed(1)} MB). Click to convert.`;
+      if (this.statusEl) this.statusEl.textContent = `Loaded ${file.name}. Ready to convert.`;
+    }
+  }
+
+  setConverting(converting) {
+    if (this.btnConvert) this.btnConvert.disabled = converting;
+    if (this.btnSpinner) {
+      if (converting) this.btnSpinner.classList.remove('hidden');
+      else this.btnSpinner.classList.add('hidden');
+    }
+    if (this.btnText) {
+      this.btnText.textContent = converting ? 'Encoding GIF...' : 'Generate & Download GIF';
+    }
+    if (this.progressWrapper) {
+      if (converting) this.progressWrapper.classList.remove('hidden');
     }
   }
 
   async generateGif() {
-    if (!this.videoEl || !this.videoFile) {
-      alert('Please select a video clip first.');
-      return;
-    }
+    if (!this.videoEl || !this.videoFile) return;
 
     const video = this.videoEl;
-    const btn = this.btnConvert;
-    const status = this.statusEl;
-
-    btn.disabled = true;
-    status.textContent = 'Extracting video frames in browser...';
+    this.setConverting(true);
 
     try {
       const fps = parseInt(this.fpsInput ? this.fpsInput.value : 10, 10);
       const targetWidth = parseInt(this.widthInput ? this.widthInput.value : 320, 10);
+      const maxDuration = parseInt(this.durationInput ? this.durationInput.value : 5, 10);
+
       const aspect = (video.videoHeight || 9) / (video.videoWidth || 16);
       const targetHeight = Math.round(targetWidth * aspect);
 
@@ -87,11 +102,10 @@ class VideoToGifMaker {
       canvas.height = targetHeight;
       const ctx = canvas.getContext('2d');
 
-      const duration = Math.min(video.duration || 4, 6); // Up to 6s
+      const duration = Math.min(video.duration || maxDuration, maxDuration);
       const frameInterval = 1 / fps;
-      const totalFrames = Math.floor(duration * fps);
+      const totalFrames = Math.max(1, Math.floor(duration * fps));
 
-      // Create Real GIF encoder instance using in-memory blob worker (bypasses file:/// origin null block)
       const workerUrl = window.GIF_WORKER_BLOB_URL || 'js/gif.worker.js';
       const gif = new GIF({
         workers: 2,
@@ -102,19 +116,26 @@ class VideoToGifMaker {
       });
 
       gif.on('progress', (p) => {
-        status.textContent = `Encoding real animated GIF: ${Math.round(p * 100)}%`;
+        const pct = Math.round(p * 100);
+        if (this.statusEl) this.statusEl.textContent = `Rendering frames: ${pct}%`;
+        if (this.percentEl) this.percentEl.textContent = `${pct}%`;
+        if (this.progressBar) this.progressBar.style.width = `${pct}%`;
       });
 
       gif.on('finished', (blob) => {
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = `${this.videoFile.name.replace(/\.[^/.]+$/, '')}_animated.gif`;
+        const name = this.videoFile.name.replace(/\.[^/.]+$/, '');
+        a.download = `${name}_animated.gif`;
         a.click();
-        status.textContent = 'Animated GIF compiled & downloaded successfully!';
-        btn.disabled = false;
+
+        if (this.statusEl) this.statusEl.textContent = '✓ Animated GIF ready & downloaded!';
+        if (this.percentEl) this.percentEl.textContent = '100%';
+        if (this.progressBar) this.progressBar.style.width = '100%';
+        this.setConverting(false);
       });
 
-      // Seek & capture each frame
+      // Capture frames
       for (let i = 0; i < totalFrames; i++) {
         video.currentTime = i * frameInterval;
         await new Promise(r => { video.onseeked = r; });
@@ -122,16 +143,19 @@ class VideoToGifMaker {
         ctx.drawImage(video, 0, 0, targetWidth, targetHeight);
         gif.addFrame(ctx, { copy: true, delay: Math.round(frameInterval * 1000) });
 
-        status.textContent = `Captured frame ${i + 1} of ${totalFrames}...`;
+        const capturePct = Math.round(((i + 1) / totalFrames) * 50); // first 50%
+        if (this.statusEl) this.statusEl.textContent = `Extracting frame ${i + 1} of ${totalFrames}...`;
+        if (this.percentEl) this.percentEl.textContent = `${capturePct}%`;
+        if (this.progressBar) this.progressBar.style.width = `${capturePct}%`;
       }
 
-      status.textContent = 'Rendering multi-frame animated GIF...';
+      if (this.statusEl) this.statusEl.textContent = 'Encoding palette & assembling GIF...';
       gif.render();
 
     } catch (err) {
-      console.error('GIF generation error:', err);
-      status.textContent = 'Error: ' + err.message;
-      btn.disabled = false;
+      console.error('GIF error:', err);
+      if (this.statusEl) this.statusEl.textContent = 'Error: ' + err.message;
+      this.setConverting(false);
     }
   }
 }
