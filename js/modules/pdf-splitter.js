@@ -1,12 +1,13 @@
 /**
  * OmniConvert Module: PDF Splitter & Page Extractor
- * Uses pdf-lib in-browser to parse pages, preview, and extract ranges
+ * Uses pdf-lib in-browser to parse pages and PDF.js to render authentic page thumbnails
  */
 
 class PdfSplitter {
   constructor() {
     this.pdfBytes = null;
     this.pdfDoc = null;
+    this.pdfJsDoc = null;
     this.selectedPages = new Set();
     this.pageCount = 0;
     this.fileName = 'document';
@@ -24,6 +25,7 @@ class PdfSplitter {
     this.btnClear = document.getElementById('btn-split-clear');
     this.emptyState = document.getElementById('pdf-split-empty');
     this.controls = document.getElementById('pdf-split-controls');
+    this.counterEl = document.getElementById('pdf-page-counter');
   }
 
   initEventListeners() {
@@ -44,7 +46,7 @@ class PdfSplitter {
     });
 
     this.dropZone.addEventListener('drop', (e) => {
-      const file = Array.from(e.dataTransfer.files).find(f => f.name.endsWith('.pdf'));
+      const file = Array.from(e.dataTransfer.files).find(f => f.name.toLowerCase().endsWith('.pdf'));
       if (file) this.loadFile(file);
     });
 
@@ -85,8 +87,14 @@ class PdfSplitter {
       this.pdfDoc = await PDFDocument.load(this.pdfBytes);
       this.pageCount = this.pdfDoc.getPageCount();
       this.selectedPages.clear();
-      
-      // Default: select all
+
+      // Load into PDF.js for visual thumbnails if available
+      if (window['pdfjs-dist/build/pdf']) {
+        const pdfjsLib = window['pdfjs-dist/build/pdf'];
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        this.pdfJsDoc = await pdfjsLib.getDocument({ data: this.pdfBytes }).promise;
+      }
+
       for (let i = 1; i <= this.pageCount; i++) this.selectedPages.add(i);
 
       if (this.emptyState) this.emptyState.classList.add('hidden');
@@ -98,23 +106,24 @@ class PdfSplitter {
     }
   }
 
-  renderPages() {
+  async renderPages() {
     if (!this.pageGrid) return;
     this.pageGrid.innerHTML = '';
 
     for (let p = 1; p <= this.pageCount; p++) {
       const isSelected = this.selectedPages.has(p);
       const card = document.createElement('div');
-      card.className = `ios-card p-3 flex flex-col items-center justify-center cursor-pointer transition-all border ${isSelected ? 'border-[#e50914] bg-[#e50914]/5' : 'border-[var(--border)]'}`;
+      card.className = `ios-card p-2.5 flex flex-col items-center justify-between cursor-pointer transition-all border ${isSelected ? 'border-[#e50914] bg-[#e50914]/5' : 'border-[var(--border)]'}`;
       card.dataset.page = p;
 
       card.innerHTML = `
-        <div class="w-16 h-20 rounded-md bg-[var(--pill-bg)] border border-[var(--border)] flex items-center justify-center mb-2">
-          <span class="text-xs font-mono text-[var(--text-muted)]">P. ${p}</span>
+        <div class="w-full aspect-[3/4] rounded-lg bg-[var(--pill-bg)] border border-[var(--border)] flex items-center justify-center overflow-hidden mb-2 relative">
+          <canvas id="pdf-thumb-${p}" class="w-full h-full object-contain hidden"></canvas>
+          <span id="pdf-thumb-ph-${p}" class="text-xs font-mono text-[var(--text-muted)]">P. ${p}</span>
         </div>
-        <div class="flex items-center gap-1.5 text-xs">
-          <input type="checkbox" ${isSelected ? 'checked' : ''} class="rounded text-[#e50914] pointer-events-none" />
+        <div class="flex items-center justify-between w-full px-1 text-xs">
           <span class="font-medium text-[var(--text-main)]">Page ${p}</span>
+          <input type="checkbox" ${isSelected ? 'checked' : ''} class="rounded text-[#e50914] pointer-events-none" />
         </div>
       `;
 
@@ -128,8 +137,33 @@ class PdfSplitter {
       });
 
       this.pageGrid.appendChild(card);
+
+      // Render thumbnail asynchronously via pdf.js
+      if (this.pdfJsDoc) {
+        this.renderThumbnail(p);
+      }
     }
     this.updateRangeInputText();
+  }
+
+  async renderThumbnail(pageNumber) {
+    try {
+      const page = await this.pdfJsDoc.getPage(pageNumber);
+      const viewport = page.getViewport({ scale: 0.35 });
+      const canvas = document.getElementById(`pdf-thumb-${pageNumber}`);
+      const placeholder = document.getElementById(`pdf-thumb-ph-${pageNumber}`);
+      if (!canvas) return;
+
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext('2d');
+      await page.render({ canvasContext: ctx, viewport }).promise;
+
+      canvas.classList.remove('hidden');
+      if (placeholder) placeholder.classList.add('hidden');
+    } catch (e) {
+      console.warn(`Could not render thumbnail for page ${pageNumber}`, e);
+    }
   }
 
   updateCheckboxes() {
@@ -137,13 +171,17 @@ class PdfSplitter {
     cards.forEach(c => {
       const p = parseInt(c.dataset.page, 10);
       const isSelected = this.selectedPages.has(p);
-      c.className = `ios-card p-3 flex flex-col items-center justify-center cursor-pointer transition-all border ${isSelected ? 'border-[#e50914] bg-[#e50914]/5' : 'border-[var(--border)]'}`;
-      c.querySelector('input').checked = isSelected;
+      c.className = `ios-card p-2.5 flex flex-col items-center justify-between cursor-pointer transition-all border ${isSelected ? 'border-[#e50914] bg-[#e50914]/5' : 'border-[var(--border)]'}`;
+      const cb = c.querySelector('input');
+      if (cb) cb.checked = isSelected;
     });
     this.updateRangeInputText();
   }
 
   updateRangeInputText() {
+    if (this.counterEl) {
+      this.counterEl.textContent = `${this.selectedPages.size} / ${this.pageCount} selected`;
+    }
     if (!this.rangeInput) return;
     const sorted = Array.from(this.selectedPages).sort((a,b) => a-b);
     this.rangeInput.value = sorted.join(', ');
@@ -194,4 +232,3 @@ class PdfSplitter {
 document.addEventListener('DOMContentLoaded', () => {
   window.pdfSplitter = new PdfSplitter();
 });
-

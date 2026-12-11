@@ -53,10 +53,14 @@
           <p class="mt-1 text-xs text-[var(--text-dim)]">Runs offline in WebAssembly • No cloud API</p>
         </div>
 
-        <img id="ocr-preview-img" class="w-full max-h-72 object-contain rounded-xl border border-[var(--border)] hidden bg-black/20" />
+        <div id="ocr-preview-container" class="ocr-preview-wrapper border border-[var(--border)] hidden flex items-center justify-center">
+          <div id="ocr-scanner-laser" class="scanner-laser"></div>
+          <img id="ocr-preview-img" class="w-full max-h-96 object-contain block" />
+        </div>
         
-        <button id="btn-start-ocr" disabled class="btn-ios-primary w-full py-2.5 px-4 text-xs font-semibold">
-          Extract Text Now
+        <button id="btn-start-ocr" disabled class="btn-ios-primary w-full py-2.5 px-4 text-xs font-semibold flex items-center justify-center gap-2">
+          <span id="btn-ocr-spinner" class="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin hidden"></span>
+          <span id="btn-ocr-text">Extract Text Now</span>
         </button>
       </div>
 
@@ -69,7 +73,15 @@
         </div>
 
         <textarea id="ocr-output-text" placeholder="Recognized text will appear here..." class="ios-input flex-1 w-full min-h-[260px] p-3 text-xs font-mono resize-none"></textarea>
-        <p id="ocr-status-text" class="text-[11px] font-mono text-[var(--text-muted)] mt-2"></p>
+        <div class="mt-2.5 space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] font-mono text-[var(--text-muted)]">
+            <span id="ocr-status-text">Ready</span>
+            <span id="ocr-progress-percent" class="hidden text-[#e50914] font-semibold">0%</span>
+          </div>
+          <div id="ocr-progress-bar-container" class="w-full bg-[var(--pill-bg)] h-1.5 rounded-full overflow-hidden hidden border border-[var(--border)]">
+            <div id="ocr-progress-bar" class="h-full bg-gradient-to-r from-[#e50914] to-[#ff3b30] transition-all duration-150 rounded-full" style="width: 0%"></div>
+          </div>
+        </div>
       </div>
     </div>
   </main>
